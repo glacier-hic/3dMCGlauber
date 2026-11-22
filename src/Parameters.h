@@ -37,6 +37,7 @@ class Parameters : public ParametersMap {
     real get_lambdaBs() const;
     real get_baryon_in_string_prob() const;
     real get_shadowing_factor() const;
+    bool get_hard_pair_string_veto() const;
 
     int get_QCD_string_production_mode() const;
     int get_QCD_string_evolution_mode() const;

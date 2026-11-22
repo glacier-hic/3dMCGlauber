@@ -23,6 +23,7 @@ Glauber::Glauber(const MCGlb::Parameters &param_in,
     parameter_list(param_in) {
     sample_valence_quark = false;
     fluct_Nstrings_per_NN_collision_ = false;
+    hard_pair_string_veto_ = parameter_list.get_hard_pair_string_veto();
     remnant_energy_loss_fraction_ = (
             parameter_list.get_remnant_energy_loss_fraction());
     if (parameter_list.get_use_quarks() > 0) {
@@ -611,6 +612,14 @@ int Glauber::decide_produce_string_num(
     int form_n_string = 0;
     auto proj = event_ptr->get_proj_nucleon_ptr().lock();
     auto targ = event_ptr->get_targ_nucleon_ptr().lock();
+    // hard_pair_string_veto (default 1, 09e0a7e): a hard-collided nucleon counts the hard
+    // scattering as a connection and the hard pair makes no string with each other;
+    // 0 restores the behaviour before 09e0a7e
+    const bool hard_veto = hard_pair_string_veto_;
+    const int n_proj = (hard_veto ? proj->get_number_of_connections()
+                                  : proj->get_number_of_soft_connections());
+    const int n_targ = (hard_veto ? targ->get_number_of_connections()
+                                  : targ->get_number_of_soft_connections());
     int minimum_allowed_connections = 1;
     if (sample_valence_quark && fluct_Nstrings_per_NN_collision_) {
         // assume P(N) = 1/e^N distribution
@@ -622,18 +631,17 @@ int Glauber::decide_produce_string_num(
         } while (minimum_allowed_connections > N);
     }
 
-    if (   proj->get_number_of_connections() < minimum_allowed_connections
-        && targ->get_number_of_connections() < minimum_allowed_connections) {
+    if (   n_proj < minimum_allowed_connections
+        && n_targ < minimum_allowed_connections) {
         form_n_string = std::min(
-            minimum_allowed_connections - proj->get_number_of_connections(),
-            minimum_allowed_connections - targ->get_number_of_connections());
+            minimum_allowed_connections - n_proj,
+            minimum_allowed_connections - n_targ);
     } else if (
-           proj->get_number_of_connections() < minimum_allowed_connections
-        || targ->get_number_of_connections() < minimum_allowed_connections) {
+           n_proj < minimum_allowed_connections
+        || n_targ < minimum_allowed_connections) {
         form_n_string = 1;
     } else {
-        int n_connects = (  proj->get_number_of_connections()
-                          + targ->get_number_of_connections());
+        int n_connects = n_proj + n_targ;
         real shadowing_factor = parameter_list.get_shadowing_factor();
         real production_prob = (
             (1. - shadowing_factor)
@@ -642,7 +650,7 @@ int Glauber::decide_produce_string_num(
         if (ran_gen_ptr_->rand_uniform() < production_prob) {
             form_n_string = 1;
         }
-        if (proj->is_hard_collided() && targ->is_hard_collided()) {
+        if (hard_veto && proj->is_hard_collided() && targ->is_hard_collided()) {
             form_n_string = 0;
         }
     }

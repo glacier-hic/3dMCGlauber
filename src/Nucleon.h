@@ -85,6 +85,12 @@ class Nucleon : public Particle {
             return(total_connected_times_);
     }
 
+    //! the soft connections only (a hard scattering not counted): Glauber uses it with
+    //! hard_pair_string_veto = 0
+    int get_number_of_soft_connections() const {
+        return(total_connected_times_);
+    }
+
     int get_number_of_connections(const int idx) const {
         return(connected_times_[idx]);
     }

@@ -209,6 +209,16 @@ bool Parameters::get_baryon_junctions() const {
 }
 
 
+//! 1 (default, since 09e0a7e): a hard-collided nucleon counts the hard scattering as one of its
+//! connections, and the two nucleons of the hard scattering make no string with each other
+//! once both meet their minimum number of connections -- at RHIC a jet-triggered p+p event can
+//! then come without a string.  0: neither (the behaviour before 09e0a7e, e.g. JETSCAPE's
+//! small-systems paper, arXiv:2407.17443).
+bool Parameters::get_hard_pair_string_veto() const {
+    return(get_param_int("hard_pair_string_veto", 1) != 0);
+}
+
+
 real Parameters::get_shadowing_factor() const {
     real shadowing = static_cast<real>(
                     get_param_double("shadowing_factor", 1.0));

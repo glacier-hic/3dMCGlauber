@@ -39,6 +39,7 @@ class Glauber {
     std::vector<double> Mom_remnant_targ_;
     bool sample_valence_quark;
     bool fluct_Nstrings_per_NN_collision_;
+    bool hard_pair_string_veto_;          //!< Parameters::get_hard_pair_string_veto()
     real remnant_energy_loss_fraction_;
 
     std::vector<std::vector<real>> participantList_;

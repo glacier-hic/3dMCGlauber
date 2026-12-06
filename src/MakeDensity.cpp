@@ -120,6 +120,18 @@ void MakeDensity::string_transverse_position(
                / 2.);
 }
 
+double MakeDensity::electric_charge_rapidity(
+    const std::vector<real> &row, const int side) const {
+    const double eta_l = row[11];
+    const double eta_r = row[12];
+    const double y_l = row[13];
+    const double y_r = row[14];
+    if (eta_r - eta_l < 1e-12) return (side == 0 ? y_l : y_r);
+    const double eta_Q = row[27 + side];
+    const double y_Q = y_l + (eta_Q - eta_l) * (y_r - y_l) / (eta_r - eta_l);
+    return (std::max(std::min(y_l, y_r), std::min(std::max(y_l, y_r), y_Q)));
+}
+
 MakeDensity::StringEnergies MakeDensity::split_string_energy(
     const std::vector<real> &row) const {
     const double mass = row[0];
@@ -129,9 +141,7 @@ MakeDensity::StringEnergies MakeDensity::split_string_energy(
     e.C = mass * (cosh(row[17]) + cosh(row[18]) - cosh(y_l) - cosh(y_r));
     e.L = row[15] * mass * cosh(y_l);
     e.R = row[16] * mass * cosh(y_r);
-    e.BL = 0.;
-    e.BR = 0.;
-    if (baryonRestMass_ <= 0.) return (e);
+    for (auto &E_i : e.point) E_i = 0.;
 
     // take up to need from the source, never leaving it negative
     const auto take = [](double &source, double &need) {
@@ -140,19 +150,33 @@ MakeDensity::StringEnergies MakeDensity::split_string_energy(
         need -= t;
         return (t);
     };
-    const double B_l = row[23];
-    if (B_l != 0.) {
-        double need = std::abs(B_l) * baryonRestMass_ * cosh(row[21]);
-        e.BL += take(e.L, need);
-        e.BL += take(e.C, need);
-        e.BL += take(e.R, need);
+    // a charge on the left (side 0) or right end takes its need from the
+    // remnant at its end, the string centre, and the other remnant
+    const auto take_from_row = [&](const int side, double need) {
+        double E = 0.;
+        double &E_same = side == 0 ? e.L : e.R;
+        double &E_other = side == 0 ? e.R : e.L;
+        E += take(E_same, need);
+        E += take(e.C, need);
+        E += take(E_other, need);
+        return (E);
+    };
+    if (baryonRestMass_ > 0.) {
+        for (int side = 0; side < 2; side++) {
+            const double B = row[23 + side];
+            if (B == 0.) continue;
+            e.point[side] = take_from_row(
+                side, std::abs(B) * baryonRestMass_ * cosh(row[21 + side]));
+        }
     }
-    const double B_r = row[24];
-    if (B_r != 0.) {
-        double need = std::abs(B_r) * baryonRestMass_ * cosh(row[22]);
-        e.BR += take(e.R, need);
-        e.BR += take(e.C, need);
-        e.BR += take(e.L, need);
+    if (electricChargeRestMass_ > 0.) {
+        for (int side = 0; side < 2; side++) {
+            const double Q = row[25 + side];
+            if (Q == 0.) continue;
+            e.point[2 + side] = take_from_row(
+                side, std::abs(Q) * electricChargeRestMass_
+                          * cosh(electric_charge_rapidity(row, side)));
+        }
     }
     return (e);
 }
@@ -208,16 +232,16 @@ void MakeDensity::compute_energyDensity_3D_distribution(
             eta_l, eta_r, y_l, y_r, feC_arr, feL_arr, feR_arr, feCNorm, feLNorm,
             feRNorm);
 
-        // sources of the baryon rest mass, at the baryon's position
-        // (eta_s_baryon, on the string's centre line)
-        const double EbaryonLR[2] = {energies.BL, energies.BR};
-        for (int side = 0; side < 2; side++) {
-            const double Eb = EbaryonLR[side];
+        // sources of the baryon and electric charge rest masses, at the
+        // charge's eta_s, on the string's centre line
+        for (int ip = 0; ip < 4; ip++) {
+            const double Eb = energies.point[ip];
             if (Eb <= 0.) continue;
+            const double eta_p = string_i[pointEtaColumn_[ip]];
             double fbNorm;
-            compute_point_eta_profile(string_i[19 + side], fb_arr, fbNorm);
+            compute_point_eta_profile(eta_p, fb_arr, fbNorm);
             double xb, yb;
-            string_transverse_position(string_i, string_i[19 + side], xb, yb);
+            string_transverse_position(string_i, eta_p, xb, yb);
             for (int i = 0; i < gridNx_; i++) {
                 for (int j = 0; j < gridNy_; j++) {
                     double rDisSq =
@@ -638,15 +662,15 @@ void MakeDensity::output_energyDensity_xeta_distribution(
             }
         }
 
-        // sources of the baryon rest mass, at the baryon's position
-        const double EbaryonLR[2] = {energies.BL, energies.BR};
-        for (int side = 0; side < 2; side++) {
-            const double Eb = EbaryonLR[side];
+        // sources of the baryon and electric charge rest masses
+        for (int ip = 0; ip < 4; ip++) {
+            const double Eb = energies.point[ip];
             if (Eb <= 0.) continue;
+            const double eta_p = string_i[pointEtaColumn_[ip]];
             double fbNorm;
-            compute_point_eta_profile(string_i[19 + side], fb_arr, fbNorm);
+            compute_point_eta_profile(eta_p, fb_arr, fbNorm);
             double xb, yb;
-            string_transverse_position(string_i, string_i[19 + side], xb, yb);
+            string_transverse_position(string_i, eta_p, xb, yb);
             for (int j = 0; j < gridNx_; j++) {
                 double xDis = std::abs(x_arr[j] - xb);
                 if (xDis >= sigmaDisX) continue;
@@ -723,13 +747,14 @@ void MakeDensity::output_energyDensity_eta_distribution(
                  + EremR / feRNorm * feR_arr[i]);
         }
 
-        // sources of the baryon rest mass, at eta_s of the baryon
-        const double EbaryonLR[2] = {energies.BL, energies.BR};
-        for (int side = 0; side < 2; side++) {
-            const double Eb = EbaryonLR[side];
+        // sources of the baryon and electric charge rest masses, at the
+        // charge's eta_s
+        for (int ip = 0; ip < 4; ip++) {
+            const double Eb = energies.point[ip];
             if (Eb <= 0.) continue;
             double fbNorm;
-            compute_point_eta_profile(string_i[19 + side], fb_arr, fbNorm);
+            compute_point_eta_profile(
+                string_i[pointEtaColumn_[ip]], fb_arr, fbNorm);
             for (int i = 0; i < gridNeta_; i++) {
                 ed_arr[i] += Eb / fbNorm * fb_arr[i];
             }

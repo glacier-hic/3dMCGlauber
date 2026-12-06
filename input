@@ -78,6 +78,13 @@ baryon_rest_mass 0.                  # rest mass per unit baryon charge [GeV] in
                                      # at its eta_s, at the transverse position of the string's
                                      # energy there; the row's energy is unchanged; string files
                                      # are not changed
+electric_charge_rest_mass 0.         # rest mass per unit electric charge [GeV] in the energy
+                                     # profiles of MakeDensity (1D, 2D, 3D, eccentricities); 0: off
+                                     # (0.1396, the charged pion mass, is the physical minimum)
+                                     # as baryon_rest_mass, after the baryons: an electric
+                                     # charge Q at rapidity y_Q takes up to |Q| electric_charge_rest_mass
+                                     # cosh(y_Q) from what is left of its own string row and
+                                     # deposits it at eta_s_Qe on the string
 
 BG 16.                               # Gaussian width square for sampling the valence quark positions (GeV^2)
 cenMin 0.

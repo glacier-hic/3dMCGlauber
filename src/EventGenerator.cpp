@@ -42,6 +42,7 @@ std::string minBiasTableParameters(
         "batch_eccentricity_output",
         "outputInitialEst",
         "baryon_rest_mass",
+        "electric_charge_rest_mass",
         "minBiasTableFile"};
     std::ostringstream header;
     header << "# collision_energy_GeV="
@@ -135,6 +136,8 @@ EventGenerator::EventGenerator(
     density_maker_ptr_->setStringTransShiftFrac(0.0);
     density_maker_ptr_->setBaryonRestMass(
         parameter_list_.getParam("baryon_rest_mass", 0.));
+    density_maker_ptr_->setElectricChargeRestMass(
+        parameter_list_.getParam("electric_charge_rest_mass", 0.));
     if (batchDensityOutput_) {
         batchDensity2DOutput_ = parameter_list_.get_batch_2Ddensity_output();
     } else {

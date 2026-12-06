@@ -39,11 +39,13 @@ double total_energy(const std::vector<real> &row) {
 
 void set_density(
     MakeDensity &density, const std::vector<real> &row, int neta,
-    double baryonRestMass = 0., double shiftFrac = 0.) {
+    double baryonRestMass = 0., double shiftFrac = 0.,
+    double electricChargeRestMass = 0.) {
     density.set_3D_grid_info(nx, dx, nx, dx, neta, deta);
     density.setGaussianWidths(0.4, 0.5);
     density.setStringTransShiftFrac(shiftFrac);
     density.setBaryonRestMass(baryonRestMass);
+    density.setElectricChargeRestMass(electricChargeRestMass);
     density.set_QCD_string_output_arr({row});
 }
 
@@ -58,10 +60,11 @@ std::vector<float> read_floats(const std::string &filename) {
 }
 
 std::vector<float> get_eta_profile(
-    const std::vector<real> &row, int neta, double baryonRestMass = 0.) {
+    const std::vector<real> &row, int neta, double baryonRestMass = 0.,
+    double electricChargeRestMass = 0.) {
     const std::string header = "test_ed_etas";
     MakeDensity density;
-    set_density(density, row, neta, baryonRestMass);
+    set_density(density, row, neta, baryonRestMass, 0., electricChargeRestMass);
     density.output_energyDensity_eta_distribution(header, 0);
     auto values = read_floats(header + "_N_" + std::to_string(neta) + ".dat");
     REQUIRE(static_cast<int>(values.size()) == 2 * neta);
@@ -75,6 +78,13 @@ void set_baryon(
     row[19 + side] = eta_B;
     row[21 + side] = y_B;
     row[23 + side] = B;
+}
+
+// put an electric charge Q at eta_Q on the left (side 0) or right end; the
+// row has no column for its rapidity
+void set_charge(std::vector<real> &row, int side, real Q, real eta_Q) {
+    row[25 + side] = Q;
+    row[27 + side] = eta_Q;
 }
 
 // normalized Gaussian eta_s profile of a point source, as in MakeDensity
@@ -95,6 +105,7 @@ std::vector<double> point_profile(double eta_c, int neta) {
 }
 
 const double mN = 0.938;
+const double mPi = 0.1396;
 
 }  // namespace
 
@@ -232,11 +243,13 @@ struct Moments {
 
 Moments get_moments(
     const std::vector<real> &row, int neta, double baryonRestMass,
-    double shiftFrac) {
-    const auto ed = get_eta_profile(row, neta, baryonRestMass);
+    double shiftFrac, double electricChargeRestMass = 0.) {
+    const auto ed =
+        get_eta_profile(row, neta, baryonRestMass, electricChargeRestMass);
     std::vector<float> x, y, eta, ed_3d;
     MakeDensity density;
-    set_density(density, row, neta, baryonRestMass, shiftFrac);
+    set_density(
+        density, row, neta, baryonRestMass, shiftFrac, electricChargeRestMass);
     density.compute_energyDensity_3D_distribution(x, y, eta, ed_3d);
     const std::string header = "test_ed2D_xetas_baryon";
     density.output_energyDensity_xeta_distribution(header, 0);
@@ -316,6 +329,144 @@ TEST_CASE("Test the baryon rest mass is on the string at its eta_s") {
         CHECK(
             on.xE2
             == doctest::Approx((1. - EB / Ec) * off.xE2 + EB * xb)
+                   .epsilon(1e-3));
+    }
+}
+
+TEST_CASE("Test an electric charge takes its rest mass from its string") {
+    const int neta = 72;
+    // no remnants: the rest mass comes from the string centre; the charge
+    // is inside the string, so its rapidity follows from eta_Q
+    auto row = make_string(-3.05, 2.55, -2.5, 2., -4., 3.5);
+    row[15] = 0.;
+    row[16] = 0.;
+    const double eta_Q = 0.55;
+    const double y_Q =
+        row[13] + (eta_Q - row[11]) * (row[14] - row[13]) / (row[12] - row[11]);
+    // a negative charge: the rest mass uses |Q|
+    set_charge(row, 0, -1. / 3., eta_Q);
+    const double Ec =
+        row[0]
+        * (cosh(row[17]) + cosh(row[18]) - cosh(row[13]) - cosh(row[14]));
+    const double mQ = 3. * mN;
+    const double EQ = mQ / 3. * cosh(y_Q);
+    REQUIRE(EQ < Ec);
+
+    const auto off = get_eta_profile(row, neta);
+    // a baryon rest mass alone does not touch the electric charge
+    const auto baryon_only = get_eta_profile(row, neta, mN);
+    const auto on = get_eta_profile(row, neta, 0., mQ);
+    const auto fQ = point_profile(eta_Q, neta);
+    double sum_on = 0.;
+    for (int i = 0; i < neta; i++) {
+        CHECK(
+            baryon_only[i]
+            == doctest::Approx(off[i]).epsilon(1e-6).scale(1e-6));
+        const double expected = (1. - EQ / Ec) * off[i] + EQ * fQ[i];
+        CHECK(on[i] == doctest::Approx(expected).epsilon(1e-4));
+        sum_on += on[i] * deta;
+    }
+    CHECK(sum_on == doctest::Approx(Ec).epsilon(1e-5));
+}
+
+TEST_CASE("Test an electric charge at a string end uses the end's rapidity") {
+    const int neta = 72;
+    // FSElectricQFluctStringBreaking = 0: the charge is at eta_s_right and
+    // has the rapidity y_r; with no remnant, it takes |Q| m cosh(y_r)
+    auto row = make_string(-3.05, 2.55, -2.5, 2., -4., 3.5);
+    row[15] = 0.;
+    row[16] = 0.;
+    set_charge(row, 1, 2. / 3., row[12]);
+    const double Ec =
+        row[0]
+        * (cosh(row[17]) + cosh(row[18]) - cosh(row[13]) - cosh(row[14]));
+    const double EQ = 2. / 3. * mPi * cosh(row[14]);
+    REQUIRE(EQ < Ec);
+
+    const auto off = get_eta_profile(row, neta);
+    const auto on = get_eta_profile(row, neta, 0., mPi);
+    const auto fQ = point_profile(row[12], neta);
+    for (int i = 0; i < neta; i++) {
+        const double expected = (1. - EQ / Ec) * off[i] + EQ * fQ[i];
+        CHECK(on[i] == doctest::Approx(expected).epsilon(1e-4));
+    }
+}
+
+TEST_CASE("Test electric charges take their rest mass after the baryons") {
+    const int neta = 72;
+    // a light string with no remnants: the baryon takes the whole energy,
+    // and nothing is left for the electric charge
+    auto row = make_string(-1.05, 0.95, -0.5, 0.5, -0.6, 0.6);
+    row[15] = 0.;
+    row[16] = 0.;
+    const double eta_B = -0.65;
+    set_baryon(row, 0, 1., eta_B, 3.);
+    set_charge(row, 1, 2. / 3., 0.45);
+    const double Ec = row[0] * 2. * (cosh(0.6) - cosh(0.5));
+    REQUIRE(mN * cosh(3.) > Ec);
+
+    const auto on = get_eta_profile(row, neta, mN, mPi);
+    const auto fB = point_profile(eta_B, neta);
+    double sum_on = 0.;
+    for (int i = 0; i < neta; i++) {
+        CHECK(on[i] == doctest::Approx(Ec * fB[i]).epsilon(1e-4));
+        sum_on += on[i] * deta;
+    }
+    CHECK(sum_on == doctest::Approx(Ec).epsilon(1e-5));
+
+    // without the baryon, the charge takes the whole (small) energy
+    set_baryon(row, 0, 0., 0., 0.);
+    const auto on_Q = get_eta_profile(row, neta, mN, 3. * mN);
+    const auto fQ = point_profile(0.45, neta);
+    for (int i = 0; i < neta; i++) {
+        CHECK(on_Q[i] == doctest::Approx(Ec * fQ[i]).epsilon(1e-4));
+    }
+}
+
+TEST_CASE("Test the electric charge rest mass is on the string at its eta_s") {
+    const int neta = 72;
+    auto row = make_string(-3.05, 2.55, -2.5, 2., -4., 3.5);
+    row[15] = 0.;
+    row[16] = 0.;
+    row[5] = 0.3;    // x_perp [fm]
+    row[6] = -0.2;   // y_perp [fm]
+    row[7] = -0.7;   // x_l
+    row[8] = 0.4;    // y_l
+    row[9] = 1.3;    // x_r
+    row[10] = -0.8;  // y_r
+    const double eta_Q = -1.45;
+    set_charge(row, 0, 1., eta_Q);
+    const double y_Q =
+        row[13] + (eta_Q - row[11]) * (row[14] - row[13]) / (row[12] - row[11]);
+    const double Ec =
+        total_energy(row) - row[0] * (cosh(row[13]) + cosh(row[14]));
+    const double mQ = mN;
+    const double EQ = mQ * cosh(y_Q);
+    REQUIRE(EQ < Ec);
+
+    for (const double shiftFrac : {0., 1.}) {
+        CAPTURE(shiftFrac);
+        const double frac = (eta_Q - row[11]) / (row[12] - row[11]);
+        const double xq =
+            row[5] + shiftFrac * (0.5 - frac) * (row[7] - row[9]) / 2.;
+        const double yq =
+            row[6] + shiftFrac * (0.5 - frac) * (row[8] - row[10]) / 2.;
+
+        const auto off = get_moments(row, neta, 0., shiftFrac);
+        const auto on = get_moments(row, neta, 0., shiftFrac, mQ);
+        CHECK(on.E3 == doctest::Approx(Ec).epsilon(1e-4));
+        CHECK(on.E2 == doctest::Approx(Ec).epsilon(1e-4));
+        CHECK(
+            on.xE3
+            == doctest::Approx((1. - EQ / Ec) * off.xE3 + EQ * xq)
+                   .epsilon(1e-3));
+        CHECK(
+            on.yE3
+            == doctest::Approx((1. - EQ / Ec) * off.yE3 + EQ * yq)
+                   .epsilon(1e-3));
+        CHECK(
+            on.xE2
+            == doctest::Approx((1. - EQ / Ec) * off.xE2 + EQ * xq)
                    .epsilon(1e-3));
     }
 }

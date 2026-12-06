@@ -22,28 +22,48 @@ class MakeDensity {
     double gridXSize_, gridYSize_, gridEtaSize_;
     double sigma_eta_, sigma_x_;
     double stringTransverseShiftFrac_;
-    double baryonRestMass_ = 0.;  // [GeV], 0: no rest mass for baryons
+    double baryonRestMass_ = 0.;          // [GeV], 0: no rest mass for baryons
+    double electricChargeRestMass_ = 0.;  // [GeV], 0: off for electric charges
 
     //! Energies of the sources of one string row [GeV]: the string centre
-    //! (C), the left and right remnants (L, R), and the sources that carry
-    //! the rest mass of the left and right baryon charges (BL, BR).
+    //! (C), the left and right remnants (L, R), and the point sources that
+    //! carry the rest mass of the left and right baryon charges (BL, BR) and
+    //! of the left and right electric charges (QL, QR).
     struct StringEnergies {
-        double C, L, R, BL, BR;
+        double C, L, R;
+        double point[4];  // BL, BR, QL, QR
     };
+
+    //! Columns of the string row with the eta_s of the point sources in
+    //! StringEnergies::point (eta_s_baryon_left/right, eta_s_Qe_left/right).
+    static constexpr int pointEtaColumn_[4] = {19, 20, 27, 28};
 
     //! Split the energy of a string row into its sources. With
     //! baryonRestMass_ > 0, a baryon charge B with rapidity y_B takes up to
     //! |B| baryonRestMass_ cosh(y_B) from its own row: first from the remnant
     //! at its end, then from the string centre, then from the other remnant.
+    //! With electricChargeRestMass_ > 0, an electric charge Q then takes up
+    //! to |Q| electricChargeRestMass_ cosh(y_Q) from what is left of its row,
+    //! in the same order (y_Q from electric_charge_rapidity).
     //! Nothing is taken from other rows, so the row's energy is unchanged.
-    //! The baryon's source is put at eta_s_baryon and at the string's
+    //! Each source is put at the eta_s of its charge and at the string's
     //! transverse position there (string_transverse_position).
     StringEnergies split_string_energy(const std::vector<real> &row) const;
 
+    //! Momentum rapidity of the left (side 0) or right (side 1) electric
+    //! charge of a string row. The row has only its eta_s; QCDString maps
+    //! rapidity to eta_s linearly between the string ends, so this inverts
+    //! that map with the row's (eta_s_left, y_l) and (eta_s_right, y_r).
+    //! A charge at an end (FSElectricQFluctStringBreaking = 0, remnants) gets
+    //! that end's y.
+    double electric_charge_rapidity(
+        const std::vector<real> &row, const int side) const;
+
     //! Transverse position [fm] of a string row's centre line at eta_s, where
     //! the energy profiles put the string's energy (x_perp, shifted toward
-    //! the ends with stringTransverseShiftFrac_). Baryon charges are put
-    //! there, so a baryon on a string is where the string's energy is.
+    //! the ends with stringTransverseShiftFrac_). The rest-mass sources of
+    //! baryon and electric charges are put there, so a charge on a string
+    //! is where the string's energy is.
     //! Remnant rows have x_perp = x_l = x_r.
     void string_transverse_position(
         const std::vector<real> &row, const double eta, double &xT,
@@ -89,6 +109,12 @@ class MakeDensity {
     //! (0: off). See split_string_energy.
     void setBaryonRestMass(double baryonRestMass) {
         baryonRestMass_ = baryonRestMass;
+    }
+
+    //! Rest mass [GeV] per unit electric charge in the energy profiles
+    //! (0: off). See split_string_energy.
+    void setElectricChargeRestMass(double electricChargeRestMass) {
+        electricChargeRestMass_ = electricChargeRestMass;
     }
 
     void set_1D_grid_info(int gridNx, double gridDx) {

@@ -206,6 +206,10 @@ Same build, seed 11, batch output with 2D, 3D, and eccentricities
    sources. Without the move, most of the deficit in p+p with flag 1 stays in
    hydro, whatever MakeDensity shows. The move alone (`qon`) is the larger part of
    the fix.
+
+   Update: done in MUSIC `6cfa020` (branch `string-charge-rest-mass`) as
+   `string_charge_rest_mass`, with the same rule and order; see its
+   `doc/string_charge_rest_mass.md`.
 3. Light remnants carrying charge remain (at most 0.04% of |Q| in deficit cells in
    Au+Au, 0.5% in p+p with flag 1). As for baryons, fixing them needs a physics
    change when the remnant is formed.

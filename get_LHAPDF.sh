@@ -17,7 +17,7 @@ LIBPATH=`echo $PWD/LHAPDF_Lib`
     # a bare "-L -L", and the last -L takes the crtendS.o that follows as a directory, so
     # libLHAPDF.so fails to link ("undefined reference to `__TMC_END__'"). Drop the bare -L;
     # nothing changes where they are absent (system GCC).
-    sed -i.bak -E '/^postdeps=/ { s/ -L( -L)*"/"/; s/ -L -L / /g }' libtool && rm -f libtool.bak
+    sed -i.bak -E '/^postdeps=/ { s/ -L( -L)*"/"/; s/ -L -L / /g; }' libtool && rm -f libtool.bak
     make -j${num_of_cores}
     make install
 )

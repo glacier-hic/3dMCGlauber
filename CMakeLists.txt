@@ -34,8 +34,20 @@ else (unittest)
     set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DDOCTEST_CONFIG_DISABLE")
 endif (unittest)
 
-include_directories("${CMAKE_HOME_DIRECTORY}/LHAPDF_Lib/include")
+# The LHAPDF that get_LHAPDF.sh builds into LHAPDF_Lib/, relative to this file, so it is the same
+# in a standalone build and inside X-SCAPE (where CMAKE_HOME_DIRECTORY is X-SCAPE's top level).
+# Linked by its full path: a conda environment with pythia8 also has conda-forge's lhapdf, whose
+# lib/ comes first on the linker's path and whose mkPDF(string, size_t) does not match these
+# headers' mkPDF(string, int): Metropolis.e then failed to link.
+set(LHAPDF_LIB_DIR "${CMAKE_CURRENT_SOURCE_DIR}/LHAPDF_Lib/lib")
+find_library(LHAPDF_OWN_LIBRARY NAMES LHAPDF PATHS "${LHAPDF_LIB_DIR}" NO_DEFAULT_PATH)
+if (NOT LHAPDF_OWN_LIBRARY)
+    message(WARNING "3dMCGlauber: no libLHAPDF in ${LHAPDF_LIB_DIR} (run get_LHAPDF.sh); "
+                    "Metropolis.e links whichever LHAPDF the linker finds")
+    set(LHAPDF_OWN_LIBRARY LHAPDF)
+endif ()
+include_directories("${CMAKE_CURRENT_SOURCE_DIR}/LHAPDF_Lib/include")
 include_directories("${CMAKE_HOME_DIRECTORY}/eps09")
-link_directories("${CMAKE_HOME_DIRECTORY}/LHAPDF_Lib/lib")
+link_directories("${LHAPDF_LIB_DIR}")
 
 add_subdirectory (src)
